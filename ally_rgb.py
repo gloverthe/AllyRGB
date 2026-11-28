@@ -289,6 +289,21 @@ def _build_lamp_multi_update(zones_rgb: list[tuple[int, int, int]], intensity: i
     return struct.pack("<BBB8H32B", 0x04, count, 0x01, *lamp_ids, *channels)
 
 
+def device_fingerprint() -> tuple[str, int, int] | None:
+    """Return a fingerprint of the kernel LED device node.
+
+    When the ROG Ally USB MCU re-enumerates on wake, `hid-asus-ally` recreates
+    `/sys/class/leds/ally:rgb:joystick_rings` with a new device path / inode / mtime
+    and then clears the LEDs to `0 0 0 0` after an internal 1500ms delay.
+    """
+    try:
+        real = os.path.realpath(SYSFS_LED_DIR)
+        st = os.stat(SYSFS_LED_DIR)
+        return (real, st.st_ino, st.st_mtime_ns)
+    except OSError:
+        return None
+
+
 def _set_sleep_animation_sysfs(enabled: bool) -> None:
     path = os.path.join(SYSFS_LED_DIR, "sleep_animation")
     if not os.path.exists(path):
@@ -343,18 +358,16 @@ class AllyRGBController:
                         # Never send laptop `5d bd 01 ae ...` bytes here, as those desync the
                         # 4 Ally zones and break hardware Rainbow/Aura animations.
                         _send_feature(f5, [0x5D, 0xBD, 0x01, 0xFF, 0xFF, 0xFF, 0xFF], pad=64)
-                        time.sleep(0.015)
+                        time.sleep(0.05)
                     if need_brightness:
-                        if force_wake and hw_level > 0:
-                            # Bounce master brightness 0 -> hw_level so the MCU reliably
-                            # re-enables the LED drivers after suspend/resume.
-                            _send_feature(f5, [0x5D, 0xBA, 0xC5, 0xC4, 0x00], pad=64)
-                            time.sleep(0.025)
-                        # Master backlight brightness (0=Off, 1=Low, 2=Med, 3=High)
+                        # Never send brightness=0 right before hw_level>0: if the MCU is busy
+                        # right after wake it can drop the second report and stay dark.
                         _send_feature(f5, [0x5D, 0xBA, 0xC5, 0xC4, hw_level], pad=64)
+                        time.sleep(0.05)
                     if need_ec_mask:
                         # EC sleep/awake LED power mask
                         _send_feature(f5, [0x5A, 0xD1, 0x09, 0x01, ec_power_mask], pad=16)
+                        time.sleep(0.03)
                 self._initialized = True
                 self._last_hw_level = hw_level
                 self._last_ec_mask = ec_power_mask
@@ -394,12 +407,13 @@ class AllyRGBController:
                 with open(nodes.lamparray, "r+b", buffering=0) as f0:
                     if force_wake or self._last_autonomous != 0:
                         if force_wake:
-                            # Toggle AutonomousMode 1 -> 0 so the MCU re-enters Host LampArray mode
-                            # cleanly after waking from sleep.
+                            # Toggle AutonomousMode 1 -> 0 with a generous MCU settle delay so
+                            # the controller cleanly re-enters Host LampArray mode after wake.
                             _send_feature(f0, [0x06, 0x01])
-                            time.sleep(0.025)
+                            time.sleep(0.05)
                         _send_feature(f0, [0x06, 0x00])  # AutonomousMode = 0 (Host control)
                         self._last_autonomous = 0
+                        time.sleep(0.03)
                     _send_feature(f0, _build_lamp_multi_update(zones, intensity))
                 return nodes
 
@@ -408,7 +422,7 @@ class AllyRGBController:
             with open(nodes.lamparray, "r+b", buffering=0) as f0:
                 _send_feature(f0, [0x06, 0x01])  # AutonomousMode = 1 (MCU/Aura control)
                 self._last_autonomous = 1
-            time.sleep(0.025)
+            time.sleep(0.05)
 
         if not nodes.asus_hid:
             raise RuntimeError("ASUS Aura HID interface (interface 02) not found")
@@ -431,11 +445,11 @@ class AllyRGBController:
         with open(nodes.asus_hid, "r+b", buffering=0) as f5:
             # Ensure all 4 Ally zones are synced before applying hardware Aura effects
             _send_feature(f5, [0x5D, 0xBD, 0x01, 0xFF, 0xFF, 0xFF, 0xFF], pad=64)
-            time.sleep(0.015)
+            time.sleep(0.05)
             _send_feature(f5, aura_pkt, pad=64)
-            time.sleep(0.015)
+            time.sleep(0.04)
             _send_feature(f5, [0x5D, 0xB5], pad=64)  # Apply
-            time.sleep(0.015)
+            time.sleep(0.04)
             _send_feature(f5, [0x5D, 0xB4], pad=64)  # Save to MCU flash
 
         return nodes

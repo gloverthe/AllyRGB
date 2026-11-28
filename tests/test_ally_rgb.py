@@ -129,7 +129,8 @@ class TestAllyRGB(unittest.TestCase):
             self.assertTrue(any(b[:2] == b"\x5d\xb5" for _, _, b in sent))
             self.assertTrue(any(b[:2] == b"\x5d\xb4" for _, _, b in sent))
 
-            # 3) force_wake bounces brightness 0 -> 3 and AutonomousMode 1 -> 0
+            # 3) force_wake sets target brightness directly (never bounces 0 -> 3)
+            # and toggles AutonomousMode 1 -> 0 cleanly
             sent.clear()
             ctrl.apply({
                 "enabled": True,
@@ -138,7 +139,7 @@ class TestAllyRGB(unittest.TestCase):
                 "color1": [0, 255, 64],
             }, force_wake=True)
             bright_pkts = [b[4] for p, _, b in sent if p == "/dev/hidraw5" and b[:4] == b"\x5d\xba\xc5\xc4"]
-            self.assertEqual(bright_pkts, [0, 3])
+            self.assertEqual(bright_pkts, [3])
             auto_pkts = [b[1] for p, _, b in sent if p == "/dev/hidraw0" and len(b) == 2 and b[0] == 0x06]
             self.assertEqual(auto_pkts, [1, 0])
 

@@ -61,9 +61,10 @@ def _suspend_offset_seconds() -> float:
     return time.time() - time.monotonic()
 
 
-# Staggered delays (seconds after resume) to beat USB re-enumeration, hid-asus-ally's
-# 1500ms delayed reset, and asusd resume hooks.
-RESUME_REAPPLY_DELAYS = (1.0, 2.5, 5.0)
+# Staggered delays (seconds after resume) to beat late USB re-enumeration,
+# hid-asus-ally's 1500ms delayed `0 0 0 0` clear, and asusd resume hooks.
+RESUME_REAPPLY_DELAYS = (1.5, 3.5, 6.5, 10.0)
+REPROBE_REAPPLY_DELAYS = (2.0, 4.5)
 
 
 class Plugin:
@@ -76,6 +77,7 @@ class Plugin:
         self._last_error = ""
         self._wake_task: asyncio.Task | None = None
         self._reapply_seq_task: asyncio.Task | None = None
+        self._last_resume_scheduled: float = 0.0
 
         decky.logger.info(f"Ally RGB v{VERSION} starting; device={self._device.to_dict()}")
         await self._apply_current(force_wake=True)
@@ -123,12 +125,29 @@ class Plugin:
             self._reapply_seq_task.cancel()
         self._reapply_seq_task = None
 
-    def _schedule_resume_reapply(self, reason: str) -> None:
+    def _schedule_resume_reapply(
+        self,
+        reason: str,
+        delays: tuple[float, ...] | None = None,
+        force_restart: bool = False,
+    ) -> None:
+        now = time.monotonic()
+        if (
+            not force_restart
+            and self._reapply_seq_task is not None
+            and not self._reapply_seq_task.done()
+            and (now - self._last_resume_scheduled) < 1.5
+        ):
+            # Already running a fresh resume restore triggered moments ago (e.g. boottime + SteamClient).
+            return
+
         self._cancel_resume_sequence()
+        self._last_resume_scheduled = now
+        active_delays = RESUME_REAPPLY_DELAYS if delays is None else delays
 
         async def _run() -> None:
             prev = 0.0
-            for delay in RESUME_REAPPLY_DELAYS:
+            for delay in active_delays:
                 await asyncio.sleep(max(0.0, delay - prev))
                 prev = delay
                 decky.logger.info(f"Resume re-apply ({reason}) at +{delay:.1f}s")
@@ -137,17 +156,28 @@ class Plugin:
         self._reapply_seq_task = asyncio.create_task(_run())
 
     async def _resume_watcher(self) -> None:
-        """Detect any suspend/resume via CLOCK_BOOTTIME - CLOCK_MONOTONIC jump."""
+        """Detect suspend/resume AND hid-asus-ally USB re-probes after wake."""
         poll_interval = 1.0
         last_offset = _suspend_offset_seconds()
+        last_fp = ally_rgb.device_fingerprint()
         while True:
             await asyncio.sleep(poll_interval)
             now_offset = _suspend_offset_seconds()
             slept_for = now_offset - last_offset
             last_offset = now_offset
+            now_fp = ally_rgb.device_fingerprint()
+
             if slept_for >= 0.5:
+                last_fp = now_fp
                 decky.logger.info(f"Wake from suspend detected (slept {slept_for:.1f}s); scheduling RGB restore")
-                self._schedule_resume_reapply(f"boottime+{slept_for:.1f}s")
+                self._schedule_resume_reapply(f"boottime+{slept_for:.1f}s", RESUME_REAPPLY_DELAYS)
+            elif now_fp is not None and now_fp != last_fp:
+                # hid-asus-ally re-probed the USB device; wait past its 1500ms clear and restore.
+                last_fp = now_fp
+                decky.logger.info(f"LED device re-probed ({now_fp[0]}); scheduling post-probe RGB restore")
+                self._schedule_resume_reapply("usb_reprobe", REPROBE_REAPPLY_DELAYS, force_restart=True)
+            else:
+                last_fp = now_fp
 
     def _state_payload(self, ok: bool = True, error: str = "") -> dict[str, Any]:
         return {
