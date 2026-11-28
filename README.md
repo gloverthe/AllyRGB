@@ -12,7 +12,7 @@ Direct USB HID **LampArray** (`0x0059`, interface `00`) + **ASUS `0x5D` Aura** (
 - **Sleep Animation Toggle:** Control whether the thumbstick rings pulse while suspended.
 
 ## Why This Plugin Exists
-This plugin was created because existing tools and Decky plugins (such as `asusctl`, Ally Center, and Panel de Control) did not reliably control the thumbstick RGB on the ROG Xbox Ally X under Bazzite. Through an AI-driven exploration of the kernel modules and USB HID descriptors, we mapped out the exact LampArray and ASUS Aura commands the controller expects, and this plugin was built as the result.
+This plugin was created because other tools and Decky plugins did not reliably control the thumbstick RGB on the ROG Xbox Ally X under Bazzite. Through an AI-driven exploration of the kernel modules and USB HID descriptors, we mapped out the exact LampArray and ASUS Aura commands the controller expects, and this plugin was built as the result.
 
 Specifically, on Bazzite 45 (kernel `7.3.5-ogc3.1`), `hid-asus-ally` registers `/sys/class/leds/ally:rgb:joystick_rings` with `multi_index = rgb rgb rgb rgb` (24-bit packed integers) without setting `max_intensity = 0xFFFFFF`, causing `led-class-multicolor` to clamp every written value to `<= 255` (Blue only). **Ally RGB** bypasses `sysfs` `multi_intensity` completely and talks directly to the device's HID interfaces.
 
@@ -22,7 +22,7 @@ Specifically, on Bazzite 45 (kernel `7.3.5-ogc3.1`), `hid-asus-ally` registers `
 3. Go to **Developer → Install Plugin from ZIP** and select the downloaded `AllyRGB-*.zip` file.
 4. Open **Ally RGB** from your Decky plugin menu.
 
-*(Recommended: disable RGB handling in Ally Center, Panel de Control, or other RGB plugins so only Ally RGB controls the MCU.)*
+*(Recommended: disable RGB handling in any other hardware or RGB plugins so only Ally RGB controls the MCU.)*
 
 ## Building from Source
 ```bash
