@@ -1,0 +1,18 @@
+{
+  "name": "ally-rgb",
+  "version": "1.0.2",
+  "description": "Decky Loader plugin for ROG Xbox Ally X / ROG Ally X thumbstick RGB via HID LampArray and ASUS Aura",
+  "license": "MIT",
+  "type": "module",
+  "decky": {
+    "folder": "AllyRGB",
+    "files": [
+      "main.py",
+      "ally_rgb.py",
+      "plugin.json",
+      "package.json",
+      "README.md",
+      "dist"
+    ]
+  }
+}

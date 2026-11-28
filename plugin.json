@@ -1,0 +1,19 @@
+{
+  "name": "Ally RGB",
+  "author": "Matt",
+  "flags": ["root"],
+  "api_version": 1,
+  "main": "main.py",
+  "bin": "dist/index.js",
+  "version": "1.0.2",
+  "publish": {
+    "tags": [
+      "rgb",
+      "led",
+      "rog-ally",
+      "utilities"
+    ],
+    "description": "Direct HID LampArray and ASUS Aura thumbstick RGB control for ROG Xbox Ally X and ROG Ally X on Bazzite/SteamOS.",
+    "image": ""
+  }
+}

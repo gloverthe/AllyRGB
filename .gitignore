@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+
+# Packaged release archives
+*.zip
+*.sha256
+artifacts/
+
+# Runtime settings & logs
+settings.json
+settings.json.bak
+*.log
+
+# Node (if frontend tooling is added later)
+node_modules/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/
