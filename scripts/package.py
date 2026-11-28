@@ -57,8 +57,12 @@ def main() -> None:
         assert len(names) == len(FILES_TO_SHIP)
 
     sha = hashlib.sha256(open(out_zip, "rb").read()).hexdigest()
+    sha_path = f"{out_zip}.sha256"
+    with open(sha_path, "w", encoding="utf-8") as sf:
+        sf.write(f"{sha}  {os.path.basename(out_zip)}\n")
+
     print(f"Built {out_zip} ({os.path.getsize(out_zip)} bytes)")
-    print(f"SHA256: {sha}")
+    print(f"SHA256: {sha} ({sha_path})")
     print("Contents:")
     for n in names:
         print(f"  - {n}")

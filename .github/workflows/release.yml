@@ -1,0 +1,77 @@
+name: Release Ally RGB
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate version metadata
+        id: meta
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os
+
+          plugin_ver = json.load(open("plugin.json", encoding="utf-8"))["version"]
+          pkg_ver = json.load(open("package.json", encoding="utf-8"))["version"]
+          assert plugin_ver == pkg_ver, f"Version mismatch: plugin.json={plugin_ver} vs package.json={pkg_ver}"
+
+          ref = os.environ.get("GITHUB_REF", "")
+          ref_name = os.environ.get("GITHUB_REF_NAME", "")
+          if ref.startswith("refs/tags/v"):
+              tag_ver = ref_name.removeprefix("v")
+              assert tag_ver == plugin_ver, (
+                  f"Tag version ({ref_name}) does not match plugin.json/package.json ({plugin_ver})"
+              )
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"version={plugin_ver}\n")
+              out.write(f"zip=AllyRGB-{plugin_ver}.zip\n")
+              out.write(f"sha=AllyRGB-{plugin_ver}.zip.sha256\n")
+          print(f"Validated version {plugin_ver}")
+          PY
+
+      - name: Run Python checks and unit tests
+        run: |
+          python3 -m py_compile ally_rgb.py main.py scripts/package.py
+          python3 -W error -m unittest discover -s tests -v
+
+      - name: Build Decky plugin ZIP
+        run: python3 scripts/package.py
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AllyRGB-${{ steps.meta.outputs.version }}
+          path: |
+            ${{ steps.meta.outputs.zip }}
+            ${{ steps.meta.outputs.sha }}
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          ZIP_FILE: ${{ steps.meta.outputs.zip }}
+          SHA_FILE: ${{ steps.meta.outputs.sha }}
+        run: |
+          gh release create "$TAG" "$ZIP_FILE" "$SHA_FILE" \
+            --title "Ally RGB $TAG" \
+            --generate-notes \
+            --verify-tag
