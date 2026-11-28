@@ -143,6 +143,33 @@ class TestAllyRGB(unittest.TestCase):
             auto_pkts = [b[1] for p, _, b in sent if p == "/dev/hidraw0" and len(b) == 2 and b[0] == 0x06]
             self.assertEqual(auto_pkts, [1, 0])
 
+            # 4) force_wake in hardware Aura mode kicks the MCU with a temporary mode change
+            # (Static 0x00 -> Rainbow 0x03) so it exits 0x5A EC direct black after wake
+            sent.clear()
+            ctrl.apply({
+                "enabled": True,
+                "mode": "aura_rainbow",
+                "brightness": 80,
+                "speed": "medium",
+            }, force_wake=True)
+            auto_pkts = [b[1] for p, _, b in sent if p == "/dev/hidraw0" and len(b) == 2 and b[0] == 0x06]
+            self.assertEqual(auto_pkts, [1])
+            b3_modes = [b[3] for p, _, b in sent if p == "/dev/hidraw5" and b[:2] == b"\x5d\xb3"]
+            self.assertEqual(b3_modes, [0x00, 0x03])
+            bright_pkts = [b[4] for p, _, b in sent if p == "/dev/hidraw5" and b[:4] == b"\x5d\xba\xc5\xc4"]
+            self.assertEqual(bright_pkts[-1], 3)
+
+            # And for aura_static (0x00), temporary kick mode must differ (0x01 -> 0x00)
+            sent.clear()
+            ctrl.apply({
+                "enabled": True,
+                "mode": "aura_static",
+                "brightness": 80,
+                "color1": [0, 255, 64],
+            }, force_wake=True)
+            b3_modes = [b[3] for p, _, b in sent if p == "/dev/hidraw5" and b[:2] == b"\x5d\xb3"]
+            self.assertEqual(b3_modes, [0x01, 0x00])
+
     def test_plugin_rpc_lifecycle_and_persistence(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             fake_decky = types.SimpleNamespace(

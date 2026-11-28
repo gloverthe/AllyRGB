@@ -430,6 +430,7 @@ class AllyRGBController:
         aura_mode_byte = AURA_MODES.get(mode, 0x00)
         speed_byte = AURA_SPEEDS.get(cfg["speed"], AURA_SPEEDS["medium"])
         direction_byte = 0x01 if cfg["direction"] else 0x00
+        hw_level = _brightness_to_hw_level(brightness_pct, enabled)
 
         aura_pkt = [
             0x5D, 0xB3,
@@ -446,10 +447,33 @@ class AllyRGBController:
             # Ensure all 4 Ally zones are synced before applying hardware Aura effects
             _send_feature(f5, [0x5D, 0xBD, 0x01, 0xFF, 0xFF, 0xFF, 0xFF], pad=64)
             time.sleep(0.05)
+            if force_wake:
+                # After hid-asus-ally sends 0x5A EC direct black (0 0 0 0) on wake,
+                # the MCU ignores re-sending the SAME Aura mode byte. Applying a
+                # different temporary mode first forces the MCU to exit 0x5A direct
+                # mode and restart the Hardware Aura engine.
+                kick_mode = 0x01 if aura_mode_byte == 0x00 else 0x00
+                kick_pkt = [
+                    0x5D, 0xB3,
+                    0x00,
+                    kick_mode,
+                    r1, g1, b1,
+                    speed_byte,
+                    direction_byte,
+                    0x00,
+                    r2, g2, b2,
+                ]
+                _send_feature(f5, kick_pkt, pad=64)
+                time.sleep(0.05)
+                _send_feature(f5, [0x5D, 0xB5], pad=64)  # Apply temporary mode
+                time.sleep(0.10)
             _send_feature(f5, aura_pkt, pad=64)
-            time.sleep(0.04)
+            time.sleep(0.05)
             _send_feature(f5, [0x5D, 0xB5], pad=64)  # Apply
-            time.sleep(0.04)
+            time.sleep(0.05)
             _send_feature(f5, [0x5D, 0xB4], pad=64)  # Save to MCU flash
+            time.sleep(0.04)
+            # Re-assert master brightness after Aura apply/save so LEDs stay lit post-wake
+            _send_feature(f5, [0x5D, 0xBA, 0xC5, 0xC4, hw_level], pad=64)
 
         return nodes
