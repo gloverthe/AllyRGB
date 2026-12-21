@@ -25,6 +25,8 @@ def main() -> None:
 
     version = manifest["version"]
     assert version == pkg["version"], f"Version mismatch: {version} vs {pkg['version']}"
+    assert manifest.get("api_version", 0) >= 1, "plugin.json must declare api_version >= 1"
+    assert pkg.get("type") == "module", "package.json must set type='module' for Decky ESMODULE_V1"
     folder = pkg.get("decky", {}).get("folder", "AllyRGB")
 
     # Sanity-check frontend bundle
@@ -33,6 +35,9 @@ def main() -> None:
     assert "export default" in bundle, "dist/index.js must have a default export"
     assert "SP_REACT" in bundle and "DFL" in bundle, "dist/index.js must use SP_REACT and DFL"
     assert f'"{manifest["name"]}"' in bundle, "dist/index.js must use exact plugin.json name"
+    assert "staticClasses.Title" not in bundle, (
+        "dist/index.js must not rely on unguarded staticClasses.Title (removed/fragile on Decky v4)"
+    )
     for line in bundle.splitlines():
         stripped = line.lstrip()
         assert not stripped.startswith("import "), f"Unexpected import in dist/index.js: {line}"
@@ -43,7 +48,7 @@ def main() -> None:
             src = os.path.join(ROOT, rel)
             assert os.path.isfile(src), f"Missing required file: {src}"
             arcname = f"{folder}/{rel}"
-            info = zipfile.ZipInfo(arcname, date_time=(2026, 11, 28, 0, 0, 0))
+            info = zipfile.ZipInfo(arcname, date_time=(2026, 12, 21, 0, 0, 0))
             info.compress_type = zipfile.ZIP_DEFLATED
             info.external_attr = (0o100644 << 16)
             with open(src, "rb") as f:

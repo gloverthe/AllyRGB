@@ -1,30 +1,93 @@
-// Ally RGB - Decky Loader v3 (api_version: 1) frontend bundle
-// Uses Steam/Decky runtime globals directly (SP_REACT, DFL, deckyLoaderAPIInit).
+// Ally RGB - Decky Loader v4 / v3 (api_version: 1) frontend bundle
+// Uses Steam/Decky runtime globals directly (SP_REACT, DFL, deckyLoaderAPIInit)
+// and negotiates Decky frontend loader API v3 with v1 fallback (matching @decky/api v1.2.0).
 
 const React = SP_REACT;
 const h = React.createElement;
 const { useState, useEffect, useCallback, useRef } = React;
-const {
-  PanelSection,
-  PanelSectionRow,
-  ToggleField,
-  SliderField,
-  DropdownItem,
-  ButtonItem,
-  Field,
-  staticClasses,
-} = DFL;
+const dfl = typeof DFL !== "undefined" && DFL ? DFL : {};
+const PanelSection =
+  dfl.PanelSection ||
+  function FallbackPanelSection({ title, children }) {
+    return h(
+      "div",
+      { style: { padding: "8px 16px" } },
+      title
+        ? h(
+            "div",
+            {
+              style: {
+                fontSize: "12px",
+                fontWeight: 600,
+                textTransform: "uppercase",
+                opacity: 0.7,
+                marginBottom: "6px",
+              },
+            },
+            title
+          )
+        : null,
+      children
+    );
+  };
+const PanelSectionRow =
+  dfl.PanelSectionRow ||
+  function FallbackPanelSectionRow({ children }) {
+    return h("div", { style: { marginBottom: "8px" } }, children);
+  };
+const Field =
+  dfl.Field ||
+  function FallbackField({ label, description, children }) {
+    return h(
+      "div",
+      {
+        style: {
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          gap: "8px",
+          padding: "4px 0",
+        },
+      },
+      h(
+        "div",
+        null,
+        label ? h("div", { style: { fontSize: "14px" } }, label) : null,
+        description ? h("div", { style: { fontSize: "12px", opacity: 0.7 } }, description) : null
+      ),
+      children
+    );
+  };
+const { ToggleField, SliderField, DropdownItem, ButtonItem } = dfl;
 
 const PLUGIN_NAME = "Ally RGB";
+const LOADER_API_VERSION = 3;
 
-const deckyApi =
-  typeof window !== "undefined" &&
-  window.__DECKY_SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED_deckyLoaderAPIInit
-    ? window.__DECKY_SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED_deckyLoaderAPIInit.connect(
-        1,
-        PLUGIN_NAME
-      )
-    : null;
+function connectDeckyApi() {
+  const init =
+    typeof window !== "undefined"
+      ? window.__DECKY_SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED_deckyLoaderAPIInit
+      : null;
+  if (!init || typeof init.connect !== "function") {
+    return null;
+  }
+  // Decky Loader v3.0.x throws on API version mismatch; fall back to v1 cleanly.
+  try {
+    return init.connect(LOADER_API_VERSION, PLUGIN_NAME);
+  } catch (_) {
+    try {
+      return init.connect(1, PLUGIN_NAME);
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+const deckyApi = connectDeckyApi();
+const useQuickAccessVisible =
+  deckyApi && typeof deckyApi.useQuickAccessVisible === "function"
+    ? deckyApi.useQuickAccessVisible
+    : () => true;
 
 function makeCallable(method) {
   if (deckyApi && typeof deckyApi.callable === "function") {
@@ -294,6 +357,7 @@ function PresetDot({ swatch, swatch2 }) {
 }
 
 function Content() {
+  const isQamVisible = useQuickAccessVisible();
   const [state, setStateRaw] = useState(cachedState);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -319,11 +383,24 @@ function Content() {
   }, [setState]);
 
   useEffect(() => {
-    refresh();
+    if (isQamVisible) {
+      refresh();
+    }
+  }, [isQamVisible, refresh]);
+
+  useEffect(() => {
     return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+      const pending = pendingPatchRef.current;
+      pendingPatchRef.current = null;
+      if (pending) {
+        rpcApplySettings(pending).catch(() => {});
+      }
     };
-  }, [refresh]);
+  }, []);
 
   const sendPatchNow = useCallback(
     async (patch) => {
@@ -647,7 +724,7 @@ export default function () {
 
   return {
     name: PLUGIN_NAME,
-    titleView: h("div", { className: staticClasses.Title }, PLUGIN_NAME),
+    titleView: h("div", { style: { flex: 0.9 } }, PLUGIN_NAME),
     content: h(Content, null),
     icon: h(RingIcon, null),
     onDismount() {

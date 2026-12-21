@@ -30,6 +30,8 @@ By tracing the kernel module behavior and reverse-engineering the USB HID descri
 ---
 
 ## Installation
+Compatible with **Decky Loader v4.0.0+** (Steam ES-module client / Steam Frame) as well as **Decky Loader v3.x**.
+
 1. Download the latest `AllyRGB-*.zip` from the **[Releases page](https://github.com/gloverthe/AllyRGB/releases/latest)** (each release also includes a `.sha256` checksum file).
 2. In Steam **Gaming Mode**, open **Quick Access Menu (`...`) → Decky → Settings (gear icon) → General** and enable **Developer Mode**.
 3. Navigate to **Developer → Install Plugin from ZIP** and select the downloaded `AllyRGB-*.zip` file.
