@@ -20,11 +20,18 @@ import ally_rgb  # noqa: E402
 
 
 def _read_version() -> str:
-    try:
-        with open(os.path.join(PLUGIN_DIR, "plugin.json"), "r", encoding="utf-8") as f:
-            return str(json.load(f).get("version", "1.0.0"))
-    except (OSError, ValueError):
-        return "1.0.0"
+    env_ver = getattr(decky, "DECKY_PLUGIN_VERSION", "") or os.getenv("DECKY_PLUGIN_VERSION", "")
+    if env_ver:
+        return str(env_ver)
+    for filename in ("package.json", "plugin.json"):
+        try:
+            with open(os.path.join(PLUGIN_DIR, filename), "r", encoding="utf-8") as f:
+                ver = json.load(f).get("version")
+            if ver:
+                return str(ver)
+        except (OSError, ValueError):
+            continue
+    return "1.0.0"
 
 
 VERSION = _read_version()
@@ -94,6 +101,9 @@ class Plugin:
                     pass
                 setattr(self, attr, None)
         decky.logger.info("Ally RGB unloaded.")
+
+    async def _uninstall(self) -> None:
+        decky.logger.info("Ally RGB uninstalled.")
 
     def _load_settings(self) -> dict[str, Any]:
         try:

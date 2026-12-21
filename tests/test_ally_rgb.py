@@ -222,8 +222,43 @@ class TestAllyRGB(unittest.TestCase):
                                 self.assertTrue(call_args.args[1])  # force_wake=True
 
                         await p._unload()
+                        await p._uninstall()
 
                 asyncio.run(run())
+
+    def test_decky_v4_manifest_and_bundle_invariants(self):
+        with open(os.path.join(PLUGIN_DIR, "plugin.json"), encoding="utf-8") as f:
+            manifest = json.load(f)
+        with open(os.path.join(PLUGIN_DIR, "package.json"), encoding="utf-8") as f:
+            pkg = json.load(f)
+        with open(os.path.join(PLUGIN_DIR, "dist", "index.js"), encoding="utf-8") as f:
+            bundle = f.read()
+
+        self.assertEqual(manifest["version"], pkg["version"])
+        self.assertGreaterEqual(manifest["api_version"], 1)
+        self.assertEqual(pkg["type"], "module")
+        self.assertIn("export default", bundle)
+        self.assertIn("LOADER_API_VERSION = 3", bundle)
+        self.assertIn("init.connect(1, PLUGIN_NAME)", bundle)
+        self.assertIn(f'"{manifest["name"]}"', bundle)
+        self.assertNotIn("staticClasses.Title", bundle)
+        self.assertIn("useQuickAccessVisible", bundle)
+
+    def test_main_reads_decky_plugin_version_env(self):
+        fake_decky = types.SimpleNamespace(
+            DECKY_PLUGIN_SETTINGS_DIR=tempfile.gettempdir(),
+            DECKY_PLUGIN_VERSION="9.9.9",
+            logger=types.SimpleNamespace(
+                info=lambda *a, **kw: None,
+                warning=lambda *a, **kw: None,
+                error=lambda *a, **kw: None,
+            ),
+        )
+        with mock.patch.dict(sys.modules, {"decky": fake_decky}):
+            import importlib
+            import main as plugin_main
+            importlib.reload(plugin_main)
+            self.assertEqual(plugin_main.VERSION, "9.9.9")
 
 
 if __name__ == "__main__":
